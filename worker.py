@@ -25,7 +25,6 @@ logger = logging.getLogger("takeoff.instagram_dm")
 SESSION_FILE = Path("ig_session.json")
 DEFAULT_TAKEOFF_ENDPOINTS = [
     "https://takeoff-seven-puce.vercel.app",
-    "http://127.0.0.1:8000",
 ]
 
 
@@ -252,33 +251,48 @@ def run_worker(poll_interval: int = 20, sessionid: str | None = None, duration: 
                     if sender_id == my_user_id:
                         continue
 
-                    # پیام جدید پیدا شد
                     reel_url = extract_instagram_url(msg)
                     if reel_url:
                         logger.info(f"پیام جدید از {sender_id}: {reel_url}")
-                        try:
-                            cl.direct_send("🔄 ریلز دریافت شد! موتور تحلیل در حال پردازش و یادگیری است...", thread_ids=[thread_id])
-                        except Exception as e:
-                            logger.warning(f"ارسال پیام پیشرفت ناموفق بود: {e}")
-
                         clean_url = reel_url.replace("https://www.", "").replace("https://", "").replace("http://", "")
                         shortcode = clean_url.strip("/").split("/")[-1]
+
+                        # اعلان آنی دریافت ریلز (بدون هیچ پیام خروجی در اینستاگرام)
+                        try:
+                            requests.post(
+                                "https://ntfy.sh/takeoff_reels_alerts",
+                                data=f"ریلز جدید ({shortcode}) دریافت شد و در حال آنالیز چندوجهی و ثبت در سوپابیس است...".encode("utf-8"),
+                                headers={
+                                    "Title": "ریلز جدید دریافت شد! 🚀".encode("utf-8"),
+                                    "Priority": "high",
+                                    "Tags": "rocket,movie_camera",
+                                },
+                                timeout=5,
+                            )
+                        except Exception as ne:
+                            logger.debug(f"عدم ارسال نوتیفیکیشن بیرونی: {ne}")
+
+                        logger.info(f"شروع پردازش چندوجهی و ثبت در مخزن سوپابیس برای ریلز {shortcode}...")
                         success, detail = submit_to_takeoff(reel_url)
                         if success:
-                            reply = (
-                                f"✅ ریلز {shortcode} با موفقیت تحلیل شد و الگوهای آن در پایگاه داده ذخیره گردید.\n"
-                                f"📌 وضعیت: {detail}"
-                            )
+                            logger.info(f"✅ ریلز {shortcode} با موفقیت تحلیل و الگوهای ویروسی در سوپابیس ذخیره شد: {detail}")
+                            try:
+                                requests.post(
+                                    "https://ntfy.sh/takeoff_reels_alerts",
+                                    data=f"تحلیل ریلز {shortcode} ۱۰۰٪ کامل شد و در مخزن ذخیره گردید ✅".encode("utf-8"),
+                                    headers={
+                                        "Title": "تحلیل و ثبت در مخزن کامل شد! ✅".encode("utf-8"),
+                                        "Priority": "default",
+                                        "Tags": "white_check_mark,sparkles",
+                                    },
+                                    timeout=5,
+                                )
+                            except Exception:
+                                pass
                         else:
-                            reply = f"⚠️ خطا در تحلیل ریلز {shortcode}:\n{detail}"
+                            logger.error(f"⚠️ خطا در تحلیل ریلز {shortcode}: {detail}")
 
-                        # حتماً لینک با http نباشد تا اینستاگرام پیام را لینک تشخیص ندهد
-                        clean_reply = re.sub(r"https?://", "", reply)
-                        try:
-                            cl.direct_send(clean_reply, thread_ids=[thread_id])
-                            logger.info("پاسخ نهایی با موفقیت در دایرکت ارسال شد.")
-                        except Exception as e:
-                            logger.warning(f"ارسال نتیجه در دایرکت ناموفق بود: {e}")
+                        logger.info("حالت کاملاً بی‌صدا: هیچ پاسخی در دایرکت اینستاگرام ارسال نشد (تضمین عدم اسپم/بلاک شدن اکانت).")
 
                     processed_message_ids.add(msg_id)
                     _save_cache()
