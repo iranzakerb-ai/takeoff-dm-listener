@@ -1,0 +1,37 @@
+name: Instagram DM Listener
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: instagram-dm-listener
+  cancel-in-progress: true
+
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run DM Listener
+        env:
+          IG_SESSIONID: ${{ secrets.IG_SESSIONID }}
+          TAKEOFF_API: https://takeoff-seven-puce.vercel.app
+        run: |
+          python worker.py --interval 15 --duration 270
